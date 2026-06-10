@@ -1,0 +1,53 @@
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${GATEWAY_PORT:-3000}:3000"
+      - "${DASHBOARD_PORT:-4000}:4000"
+    environment:
+      - APP_ENV=${APP_ENV:-production}
+      - GATEWAY_PORT=3000
+      - DASHBOARD_PORT=4000
+      - TARGET_URL=${TARGET_URL:-http://mock-api:8080}
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=
+      - REDIS_DB=0
+      - REDIS_TIMEOUT=5000
+      - RATE_LIMIT_ALGORITHM=${RATE_LIMIT_ALGORITHM:-token_bucket}
+      - RATE_LIMIT_CAPACITY=${RATE_LIMIT_CAPACITY:-100}
+      - RATE_LIMIT_REFILL_RATE=${RATE_LIMIT_REFILL_RATE:-10}
+      - RATE_LIMIT_LEAK_RATE=${RATE_LIMIT_LEAK_RATE:-10}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - CORS_ORIGIN=${CORS_ORIGIN:-http://localhost:4000}
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  # Mock upstream API for testing
+  mock-api:
+    image: jmalloc/echo-server:0.3.7
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+    restart: unless-stopped
+
+volumes:
+  redis-data:

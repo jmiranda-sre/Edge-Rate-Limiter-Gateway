@@ -1,0 +1,42 @@
+gateway:
+  port: 3000
+  targetUrl: http://localhost:8080
+  timeout: 30000
+
+rateLimit:
+  default:
+    capacity: 100
+    refillRate: 10
+    leakRate: 10
+    algorithm: token_bucket
+    keyType: ip
+    windowMs: 60000
+  routes:
+    - path: /api/v1/auth/login
+      methods: [POST]
+      rateLimit:
+        capacity: 5
+        refillRate: 1
+        algorithm: leaky_bucket
+        keyType: ip
+        windowMs: 900000
+    - path: /api/v1/public/*
+      methods: [GET]
+      rateLimit:
+        capacity: 200
+        refillRate: 20
+        algorithm: token_bucket
+        keyType: ip
+        windowMs: 60000
+    - path: /api/v1/admin/*
+      methods: [GET, POST, PUT, DELETE]
+      rateLimit:
+        capacity: 50
+        refillRate: 5
+        algorithm: token_bucket
+        keyType: api_key
+        windowMs: 60000
+
+security:
+  corsOrigin: http://localhost:4000
+  maxBodySize: 1mb

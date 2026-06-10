@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Edge Rate-Limiter Gateway — Dashboard</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-primary: #0a0a0f;
+      --bg-secondary: #12121a;
+      --bg-card: #16161f;
+      --bg-card-hover: #1c1c28;
+      --border: #252535;
+      --border-accent: #3b3b5c;
+      --text-primary: #e8e8f0;
+      --text-secondary: #8888a0;
+      --text-muted: #5a5a72;
+      --accent-green: #22c55e;
+      --accent-green-dim: rgba(34,197,94,0.15);
+      --accent-red: #ef4444;
+      --accent-red-dim: rgba(239,68,68,0.15);
+      --accent-blue: #3b82f6;
+      --accent-blue-dim: rgba(59,130,246,0.15);
+      --accent-amber: #f59e0b;
+      --accent-amber-dim: rgba(245,158,11,0.15);
+      --accent-purple: #8b5cf6;
+      --accent-purple-dim: rgba(139,92,246,0.15);
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Inter', -apple-system, sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+    code, .mono { font-family: 'JetBrains Mono', monospace; }
+
+    /* Layout */
+    .app { max-width: 1440px; margin: 0 auto; padding: 24px; }
+
+    /* Header */
+    .header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 20px 0; border-bottom: 1px solid var(--border);
+      margin-bottom: 28px;
+    }
+    .header-title { display: flex; align-items: center; gap: 14px; }
+    .header-logo {
+      width: 40px; height: 40px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px; font-weight: 700; color: #fff;
+    }
+    .header h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+    .header p { font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
+    .status-badge {
+      display: flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: 500;
+    }
+    .status-badge.healthy { background: var(--accent-green-dim); color: var(--accent-green); }
+    .status-badge.degraded { background: var(--accent-amber-dim); color: var(--accent-amber); }
+    .status-badge.unhealthy { background: var(--accent-red-dim); color: var(--accent-red); }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .healthy .status-dot { background: var(--accent-green); box-shadow: 0 0 8px var(--accent-green); }
+    .degraded .status-dot { background: var(--accent-amber); box-shadow: 0 0 8px var(--accent-amber); }
+    .unhealthy .status-dot { background: var(--accent-red); box-shadow: 0 0 8px var(--accent-red); }
+
+    /* Grid */
+    .grid { display: grid; gap: 20px; }
+    .grid-4 { grid-template-columns: repeat(4, 1fr); }
+    .grid-2 { grid-template-columns: repeat(2, 1fr); }
+    .grid-3-1 { grid-template-columns: 3fr 1fr; }
+
+    /* Cards */
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .card:hover { border-color: var(--border-accent); background: var(--bg-card-hover); }
+    .card-title {
+      font-size: 12px; font-weight: 500; color: var(--text-muted);
+      text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 10px;
+    }
+    .card-value { font-size: 32px; font-weight: 700; letter-spacing: -0.03em; }
+    .card-sub { font-size: 13px; color: var(--text-secondary); margin-top: 4px; }
+
+    /* Metric Card Accent Strips */
+    .metric-icon {
+      width: 36px; height: 36px; border-radius: var(--radius-sm);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; margin-bottom: 12px;
+    }
+    .metric-icon.green { background: var(--accent-green-dim); }
+    .metric-icon.red { background: var(--accent-red-dim); }
+    .metric-icon.blue { background: var(--accent-blue-dim); }
+    .metric-icon.purple { background: var(--accent-purple-dim); }
+
+    /* Chart containers */
+    .chart-container { position: relative; height: 260px; }
+    .chart-container canvas { width: 100% !important; height: 100% !important; }
+
+    /* Table */
+    .table { width: 100%; border-collapse: collapse; }
+    .table th {
+      text-align: left; font-size: 11px; font-weight: 600;
+      color: var(--text-muted); text-transform: uppercase;
+      letter-spacing: 0.06em; padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .table td {
+      padding: 10px 12px; font-size: 13px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-secondary);
+    }
+    .table td.mono { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+    .table tr:last-child td { border-bottom: none; }
+
+    /* Algorithm tag */
+    .algo-tag {
+      display: inline-block; padding: 2px 8px; border-radius: 4px;
+      font-size: 11px; font-weight: 600; font-family: 'JetBrains Mono', monospace;
+    }
+    .algo-tag.tb { background: var(--accent-blue-dim); color: var(--accent-blue); }
+    .algo-tag.lb { background: var(--accent-purple-dim); color: var(--accent-purple); }
+
+    /* Redis status */
+    .redis-info { display: flex; flex-direction: column; gap: 12px; }
+    .redis-row { display: flex; justify-content: space-between; align-items: center; }
+    .redis-label { font-size: 13px; color: var(--text-secondary); }
+    .redis-value { font-size: 13px; font-weight: 600; }
+
+    /* Pulse animation */
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    .pulse { animation: pulse 2s ease-in-out infinite; }
+
+    /* Responsive */
+    @media (max-width: 1024px) {
+      .grid-4 { grid-template-columns: repeat(2, 1fr); }
+      .grid-3-1 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .grid-4 { grid-template-columns: 1fr; }
+      .grid-2 { grid-template-columns: 1fr; }
+      .app { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useCallback } = React;
+
+    const ADMIN_BASE = window.__ADMIN_BASE__ || '';
+
+    /* ── Hooks ── */
+    function useSSE(url) {
+      const [data, setData] = useState(null);
+      const [connected, setConnected] = useState(false);
+      const esRef = useRef(null);
+
+      useEffect(() => {
+        const es = new EventSource(url);
+        esRef.current = es;
+        es.onopen = () => setConnected(true);
+        es.onmessage = (e) => {
+          try { setData(JSON.parse(e.data)); } catch {}
+        };
+        es.onerror = () => setConnected(false);
+        return () => es.close();
+      }, [url]);
+      return { data, connected };
+    }
+
+    function useHealth() {
+      const [health, setHealth] = useState(null);
+      useEffect(() => {
+        const poll = async () => {
+          try {
+            const r = await fetch(`${ADMIN_BASE}/health`);
+            setHealth(await r.json());
+          } catch { setHealth(null); }
+        };
+        poll();
+        const id = setInterval(poll, 10000);
+        return () => clearInterval(id);
+      }, []);
+      return health;
+    }
+
+    /* ── Chart Component ── */
+    function TimeSeriesChart({ label, data, color, maxPoints = 60 }) {
+      const canvasRef = useRef(null);
+      const chartRef = useRef(null);
+      const dataRef = useRef([]);
+
+      useEffect(() => { dataRef.current = dataRef.current.slice(-maxPoints); }, []);
+
+      useEffect(() => {
+        if (!canvasRef.current) return;
+        dataRef.current.push(data);
+        if (dataRef.current.length > maxPoints) dataRef.current.shift();
+
+        const ctx = canvasRef.current.getContext('2d');
+        if (!chartRef.current) {
+          chartRef.current = new Chart(ctx, {
+            type: 'line',
+            data: {
+              labels: Array(maxPoints).fill(''),
+              datasets: [{
+                label,
+                data: dataRef.current,
+                borderColor: color,
+                backgroundColor: color.replace('1)', '0.08)'),
+                borderWidth: 2,
+                fill: true,
+                tension: 0.4,
+                pointRadius: 0,
+                pointHitRadius: 8,
+              }],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              animation: { duration: 300 },
+              plugins: { legend: { display: false } },
+              scales: {
+                x: { display: false },
+                y: {
+                  grid: { color: 'rgba(255,255,255,0.04)' },
+                  ticks: { color: '#5a5a72', font: { size: 11, family: 'JetBrains Mono' } },
+                  beginAtZero: true,
+                },
+              },
+            },
+          });
+        } else {
+          chartRef.current.data.datasets[0].data = [...dataRef.current];
+          chartRef.current.data.labels = Array(dataRef.current.length).fill('');
+          chartRef.current.update('none');
+        }
+      }, [data, label, color, maxPoints]);
+
+      return <canvas ref={canvasRef} />;
+    }
+
+    /* ── Metric Cards ── */
+    function MetricCard({ icon, iconClass, title, value, sub, format }) {
+      const display = format ? format(value) : (value ?? '—');
+      return (
+        <div className="card">
+          <div className={`metric-icon ${iconClass}`}>{icon}</div>
+          <div className="card-title">{title}</div>
+          <div className="card-value">{display}</div>
+          {sub && <div className="card-sub">{sub}</div>}
+        </div>
+      );
+    }
+
+    /* ── Main App ── */
+    function App() {
+      const { data: metrics, connected: sseConnected } = useSSE(`${ADMIN_BASE}/metrics/stream`);
+      const health = useHealth();
+
+      const rpsHistory = useRef([]);
+      const blockedHistory = useRef([]);
+
+      const rps = metrics?.requestsPerSecond || 0;
+      const bps = metrics?.blockedPerSecond || 0;
+
+      if (rpsHistory.current.length >= 60) rpsHistory.current.shift();
+      rpsHistory.current.push(rps);
+      if (blockedHistory.current.length >= 60) blockedHistory.current.shift();
+      blockedHistory.current.push(bps);
+
+      const healthStatus = health?.status || 'unhealthy';
+      const fmt = (n) => n != null ? n.toLocaleString() : '—';
+      const pct = (a, b) => b > 0 ? ((a / b) * 100).toFixed(1) + '%' : '0%';
+
+      return (
+        <div className="app">
+          {/* Header */}
+          <header className="header">
+            <div className="header-title">
+              <div className="header-logo">E</div>
+              <div>
+                <h1>Edge Rate-Limiter Gateway</h1>
+                <p>Real-time traffic monitoring</p>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+              <div className={`status-badge ${sseConnected ? 'healthy' : 'unhealthy'}`}>
+                <div className="status-dot" />
+                {sseConnected ? 'Live' : 'Reconnecting'}
+              </div>
+              <div className={`status-badge ${healthStatus}`}>
+                <div className={`status-dot ${healthStatus === 'healthy' ? '' : 'pulse'}`} />
+                {healthStatus.charAt(0).toUpperCase() + healthStatus.slice(1)}
+              </div>
+            </div>
+          </header>
+
+          {/* Metric Cards */}
+          <div className="grid grid-4" style={{ marginBottom: 20 }}>
+            <MetricCard icon="↗" iconClass="blue" title="Total Requests"
+              value={metrics?.totalRequests} format={fmt} sub={`${rps} req/s`} />
+            <MetricCard icon="✕" iconClass="red" title="Blocked"
+              value={metrics?.totalBlocked} format={fmt}
+              sub={pct(metrics?.totalBlocked, metrics?.totalRequests) + ' block rate'} />
+            <MetricCard icon="◈" iconClass="purple" title="Active Algorithm"
+              value={Object.keys(metrics?.algorithmStats || {}).join(', ') || '—'}
+              format={v => v} />
+            <MetricCard icon="⬡" iconClass="green" title="Redis"
+              value={metrics?.redisConnected ? 'Connected' : 'Disconnected'}
+              format={v => v}
+              sub={health?.checks?.redis?.latency_ms != null ? `${health.checks.redis.latency_ms}ms` : ''} />
+          </div>
+
+          {/* Charts */}
+          <div className="grid grid-2" style={{ marginBottom: 20 }}>
+            <div className="card">
+              <div className="card-title">Requests / Second</div>
+              <div className="chart-container">
+                <TimeSeriesChart label="RPS" data={rps}
+                  color="rgba(59,130,246,1)" />
+              </div>
+            </div>
+            <div className="card">
+              <div className="card-title">Blocked / Second</div>
+              <div className="chart-container">
+                <TimeSeriesChart label="Blocked/s" data={bps}
+                  color="rgba(239,68,68,1)" />
+              </div>
+            </div>
+          </div>
+
+          {/* Algorithm Stats + Recent Blocked */}
+          <div className="grid grid-3-1" style={{ marginBottom: 20 }}>
+            <div className="card">
+              <div className="card-title">Algorithm Statistics</div>
+              <table className="table">
+                <thead>
+                  <tr><th>Algorithm</th><th>Allowed</th><th>Blocked</th><th>Block Rate</th></tr>
+                </thead>
+                <tbody>
+                  {Object.entries(metrics?.algorithmStats || {}).map(([algo, stats]) => (
+                    <tr key={algo}>
+                      <td><span className={`algo-tag ${algo === 'token_bucket' ? 'tb' : 'lb'}`}>{algo}</span></td>
+                      <td className="mono" style={{ color: 'var(--accent-green)' }}>{fmt(stats.allowed)}</td>
+                      <td className="mono" style={{ color: 'var(--accent-red)' }}>{fmt(stats.blocked)}</td>
+                      <td className="mono">{pct(stats.blocked, stats.allowed + stats.blocked)}</td>
+                    </tr>
+                  ))}
+                  {Object.keys(metrics?.algorithmStats || {}).length === 0 && (
+                    <tr><td colSpan={4} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No data yet</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <div className="card">
+              <div className="card-title">Redis Status</div>
+              <div className="redis-info">
+                <div className="redis-row">
+                  <span className="redis-label">Connection</span>
+                  <span className="redis-value" style={{ color: metrics?.redisConnected ? 'var(--accent-green)' : 'var(--accent-red)' }}>
+                    {metrics?.redisConnected ? '● Online' : '● Offline'}
+                  </span>
+                </div>
+                <div className="redis-row">
+                  <span className="redis-label">Latency</span>
+                  <span className="redis-value mono">{health?.checks?.redis?.latency_ms ?? '—'}ms</span>
+                </div>
+                <div className="redis-row">
+                  <span className="redis-label">Uptime</span>
+                  <span className="redis-value mono">{metrics?.uptimeSeconds ? Math.floor(metrics.uptimeSeconds / 60) + 'm' : '—'}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Recent Blocked */}
+          <div className="card">
+            <div className="card-title">Recent Blocked Requests</div>
+            <table className="table">
+              <thead>
+                <tr><th>Key</th><th>Algorithm</th><th>Time</th></tr>
+              </thead>
+              <tbody>
+                {(metrics?.recentBlocked || []).slice(0, 10).map((ev, i) => (
+                  <tr key={i}>
+                    <td className="mono">{ev.key}</td>
+                    <td><span className={`algo-tag ${ev.algorithm === 'token_bucket' ? 'tb' : 'lb'}`}>{ev.algorithm}</span></td>
+                    <td className="mono">{ev.timestamp ? new Date(ev.timestamp).toLocaleTimeString() : '—'}</td>
+                  </tr>
+                ))}
+                {(!metrics?.recentBlocked || metrics.recentBlocked.length === 0) && (
+                  <tr><td colSpan={3} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No blocked requests yet</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>

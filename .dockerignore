@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.next/
+.git/
+coverage/
+*.log
+.DS_Store
+src/dashboard/
